@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { BLOCK, NAV_CELL, WATER, type WalkNav } from './walkNav';
 import { ANIMALS, animalById, outAt, type AnimalDef, type Look } from '../data/animals';
 import { allowedAt, groupSize, MIN_GROUP, rotateDelay, SIZE_LABEL, stageCap, visitWeight } from '../data/eco';
@@ -252,11 +254,17 @@ function birdBuildOf(look: Look): BirdBuild {
 function birdFig(look: Look): THREE.Group {
   const [body, belly, headC, beak, wingC, accent = '#ffffff'] = look.c as [string, string, string, string, string, string?];
   const k = new Kit();
-  const build = birdBuildOf(look);
-  const prop = BIRD_PROP[build];
   const whiteeye = has(look, 'whiteeye');
+  const build = birdBuildOf(look);
+  const baseProp = BIRD_PROP[build];
+  const prop: BirdProp = whiteeye ? {
+    ...baseProp,
+    bx: 0.29, bry: 0.235, bz: 0.22, rumpR: 0.13, rumpL: 0.34,
+    belX: 0.23, belY: 0.19, belZ: 0.205, head: 0.18,
+    span: 0.46, chord: 0.32, shoulderZ: 0.14, tail: 0.36,
+  } : baseProp;
   const long = has(look, 'longLegs');
-  const legs = long ? 0.6 : 0.14;
+  const legs = long ? 0.6 : whiteeye ? 0.18 : 0.14;
   const by = legs + (build === 'pointed' ? 0.16 : 0.2);
   const tilt = long ? 0.05 : build === 'pointed' ? 0.08 : 0.22;
   const legC = long ? '#2a2a2a' : whiteeye ? '#716d63' : '#7a5b3a';
@@ -264,8 +272,8 @@ function birdFig(look: Look): THREE.Group {
   // Teardrop body: rounded breast tapering into the rump. The preset changes the silhouette at overview distance.
   k.add('body', E(prop.bx, prop.bry, prop.bz), body, [0.04, by, 0], [0, 0, tilt]);
   k.add('body', new THREE.ConeGeometry(prop.rumpR, prop.rumpL, 8), body, [-0.18 - prop.bx * 0.35, by + 0.05 + tilt * 0.25, 0], [0, 0, Math.PI / 2 + tilt]);
-  k.add('body', E(prop.belX, prop.belY, prop.belZ), belly, [0.08, by - prop.bry * 0.32, 0], [0, 0, tilt]);
-  if (whiteeye) k.add('body', E(0.105, 0.045, 0.13, 0), '#d7cf70', [-prop.bx * 0.82, by - prop.bry * 0.42, 0], [0, 0, tilt]);
+  k.add('body', E(prop.belX * (whiteeye ? 1.12 : 1), prop.belY * (whiteeye ? 1.18 : 1), prop.belZ * (whiteeye ? 1.12 : 1)), belly, [0.08, by - prop.bry * (whiteeye ? 0.12 : 0.32), 0], [0, 0, tilt]);
+  if (whiteeye) k.add('body', E(0.14, 0.055, 0.15, 0), accent, [-prop.bx * 0.82, by - prop.bry * 0.47, 0], [0, 0, tilt]);
   // Legs (separate so waders can step): thigh feathers, thin tarsus, three toes forward and one back.
   for (const [name, s] of [['legL', 1], ['legR', -1]] as const) {
     k.part(name, [0.02, legs + 0.02, s * 0.07], 'solid');
@@ -294,8 +302,8 @@ function birdFig(look: Look): THREE.Group {
   // Neck + head. bighead sits a large skull on a short body; pointed tucks a small head into the shoulders.
   const longNeck = has(look, 'longNeck');
   const headR = prop.head;
-  const hy = longNeck ? by + 0.52 : by + (build === 'bighead' ? 0.3 : build === 'pointed' ? 0.16 : 0.24);
-  const hx = longNeck ? 0.36 : build === 'bighead' ? 0.2 : build === 'pointed' ? 0.34 : 0.28;
+  const hy = longNeck ? by + 0.52 : by + (build === 'bighead' ? 0.3 : build === 'pointed' ? 0.16 : whiteeye ? 0.26 : 0.24);
+  const hx = longNeck ? 0.36 : build === 'bighead' ? 0.2 : build === 'pointed' ? 0.34 : whiteeye ? 0.3 : 0.28;
   k.part('head', longNeck ? [0.2, by + 0.12, 0] : [hx - headR * 0.4, hy - headR * 0.7, 0]);
   if (longNeck) {
     seg(k, 'head', [0.2, by + 0.1, 0], [0.26, by + 0.32, 0], 0.07, 0.05, body);
@@ -309,13 +317,13 @@ function birdFig(look: Look): THREE.Group {
   const beakRoot = hx + headR * 0.72;
   k.add('head', new THREE.ConeGeometry(bw, bl, 5), beak, [beakRoot + bl / 2 - 0.02, hy - (has(look, 'hooked') ? 0.035 : 0.02), 0], [0, 0, -Math.PI / 2 - (has(look, 'hooked') ? 0.35 : 0.05)]);
   if (has(look, 'spoon')) k.add('head', E(0.07, 0.015, 0.06, 0), beak, [beakRoot + bl - 0.06, hy - 0.03, 0]);
-  const eyeR = build === 'bighead' ? 0.034 : build === 'pointed' ? 0.02 : 0.027;
+  const eyeR = whiteeye ? 0.04 : build === 'bighead' ? 0.034 : build === 'pointed' ? 0.02 : 0.027;
   for (const s of [-1, 1]) {
     const ex = hx + headR * 0.48;
     const ez = s * headR * 0.78;
     if (whiteeye) {
-      const ring = new THREE.TorusGeometry(eyeR * 1.55, eyeR * 0.28, 5, 12);
-      k.add('head', ring, '#ffffff', [ex, hy + headR * 0.22, ez + s * 0.008]);
+      const ring = new THREE.TorusGeometry(eyeR * 1.85, eyeR * 0.34, 6, 16);
+      k.add('head', ring, '#ffffff', [ex, hy + headR * 0.22, ez + s * 0.012]);
     } else if (has(look, 'eyering')) k.add('head', E(eyeR * 1.55, eyeR * 1.55, 0.02, 0), '#ffffff', [ex - 0.01, hy + headR * 0.22, ez]);
     if (has(look, 'mask')) k.add('head', E(headR * 0.55, eyeR * 1.3, 0.02, 0), '#1a1a1a', [ex - 0.02, hy + headR * 0.15, ez]);
     k.add('head', new THREE.IcosahedronGeometry(eyeR, 0), has(look, 'redEye') ? '#c8302a' : '#111111', [ex, hy + headR * 0.22, ez]);
@@ -968,6 +976,34 @@ function template(id: string): THREE.Group | null {
   return t;
 }
 
+let whiteEyeAssetPromise: Promise<THREE.Group> | null = null;
+function loadWhiteEyeAsset(): Promise<THREE.Group> {
+  if (whiteEyeAssetPromise) return whiteEyeAssetPromise;
+  whiteEyeAssetPromise = new Promise((resolve, reject) => {
+    const url = `${import.meta.env.BASE_URL}models/whiteeye-lowpoly-flight.glb`;
+    new GLTFLoader().load(url, (gltf) => {
+      const actor = new THREE.Group();
+      actor.name = 'whiteeyeRigged';
+      actor.userData = { rig: 'whiteeye', rigged: true };
+      const axis = new THREE.Group();
+      axis.name = 'whiteeyeForwardAxis';
+      axis.rotation.y = -Math.PI / 2;
+      const bounds = new THREE.Box3().setFromObject(gltf.scene);
+      gltf.scene.position.sub(bounds.getCenter(new THREE.Vector3()));
+      axis.add(gltf.scene);
+      actor.add(axis);
+      resolve(actor);
+    }, undefined, reject);
+  });
+  return whiteEyeAssetPromise;
+}
+
+function cloneAnimalTemplate(id: string, source?: THREE.Group): THREE.Group | null {
+  const t = source ?? template(id);
+  if (!t) return null;
+  return id === 'whiteeye' && t.userData.rigged ? cloneSkeleton(t) as THREE.Group : t.clone();
+}
+
 /* ---------- Rigs & poses ---------- */
 
 interface Rig {
@@ -984,6 +1020,10 @@ interface Rig {
   wingR?: THREE.Object3D;
   wingL2?: THREE.Object3D;
   wingR2?: THREE.Object3D;
+  wingLRest?: THREE.Quaternion;
+  wingRRest?: THREE.Quaternion;
+  wingL2Rest?: THREE.Quaternion;
+  wingR2Rest?: THREE.Quaternion;
   glow?: THREE.Object3D;
   legLen: number;
   neckAng: number;
@@ -1004,8 +1044,14 @@ function rigOf(obj: THREE.Object3D): Rig {
   }
   const torso = get('torso');
   const ud = obj.userData as { rig?: string; legLen?: number; neckAng?: number };
+  const rigType = ud.rig ?? 'basic';
+  const whiteeye = rigType === 'whiteeye';
+  const wingL = get(whiteeye ? 'bone_13' : 'wingL');
+  const wingR = get(whiteeye ? 'bone_23' : 'wingR');
+  const wingL2 = get(whiteeye ? 'bone_14' : 'wingL2');
+  const wingR2 = get(whiteeye ? 'bone_24' : 'wingR2');
   return {
-    kind: ud.rig ?? 'basic',
+    kind: rigType,
     torso,
     torsoY: torso ? torso.position.y : 0,
     neck: get('neck'),
@@ -1013,10 +1059,14 @@ function rigOf(obj: THREE.Object3D): Rig {
     legs,
     tails,
     tailRest: tails.map((t) => t.rotation.z),
-    wingL: get('wingL'),
-    wingR: get('wingR'),
-    wingL2: get('wingL2'),
-    wingR2: get('wingR2'),
+    wingL,
+    wingR,
+    wingL2,
+    wingR2,
+    wingLRest: whiteeye ? wingL?.quaternion.clone() : undefined,
+    wingRRest: whiteeye ? wingR?.quaternion.clone() : undefined,
+    wingL2Rest: whiteeye ? wingL2?.quaternion.clone() : undefined,
+    wingR2Rest: whiteeye ? wingR2?.quaternion.clone() : undefined,
     glow: get('glow'),
     legLen: ud.legLen ?? 0.3,
     neckAng: ud.neckAng ?? 0.5,
@@ -1084,8 +1134,25 @@ function poseBody(r: Rig, p: BodyPose): void {
   });
 }
 
+const WHITE_EYE_LOCAL_X = new THREE.Vector3(1, 0, 0);
+const WHITE_EYE_FLAP_Q = new THREE.Quaternion();
+
 /** Bird wings: `spread` 0 folded … 1 open; `f`/`f2` flap angles of inner/outer segments. */
 function poseWings(r: Rig, spread: number, f: number, f2: number, dihedral: number): void {
+  if (r.kind === 'whiteeye') {
+    const applyLocalX = (bone: THREE.Object3D | undefined, rest: THREE.Quaternion | undefined, angle: number) => {
+      if (!bone || !rest) return;
+      WHITE_EYE_FLAP_Q.setFromAxisAngle(WHITE_EYE_LOCAL_X, angle);
+      bone.quaternion.copy(rest).multiply(WHITE_EYE_FLAP_Q);
+    };
+    const innerAngle = clamp(f, 0, 0.85) * spread;
+    const outerAngle = clamp(f2, 0, 0.25) * spread;
+    applyLocalX(r.wingL, r.wingLRest, innerAngle);
+    applyLocalX(r.wingR, r.wingRRest, innerAngle);
+    applyLocalX(r.wingL2, r.wingL2Rest, outerAngle);
+    applyLocalX(r.wingR2, r.wingR2Rest, outerAngle);
+    return;
+  }
   const fold = 1 - spread;
   for (const [inner, outer, s] of [[r.wingL, r.wingL2, 1], [r.wingR, r.wingR2, -1]] as const) {
     if (!inner) continue;
@@ -1099,7 +1166,7 @@ function poseWings(r: Rig, spread: number, f: number, f2: number, dihedral: numb
 export function albumFigure(id: string): THREE.Object3D | null {
   const t = template(id);
   if (!t) return null;
-  const fig = t.clone();
+  const fig = cloneAnimalTemplate(id, t)!;
   const def = animalById(id);
   const r = rigOf(fig);
   const base: BodyPose = { gait: 1.1, walk: 1, run: 0, sit: 0, graze: 0, lie: 0, look: 0.35, t: 0.6, sniff: 0 };
@@ -1540,6 +1607,51 @@ export class Animals3D {
     this.fly.points.visible = false;
     this.root.add(this.fly.points);
     this.root.add(this.hints.group);
+    if (typeof window !== 'undefined' && import.meta.env.MODE !== 'test') {
+      void loadWhiteEyeAsset()
+        .then((asset) => this.installWhiteEyeAsset(asset))
+        .catch((error: unknown) => console.warn('White-eye GLB failed; keeping the procedural fallback.', error));
+    }
+  }
+
+  private installWhiteEyeAsset(asset: THREE.Group): void {
+    templates.set('whiteeye', asset);
+    templateSize.delete('whiteeye');
+    for (const crew of this.crews) {
+      if (crew.def.id !== 'whiteeye') continue;
+      for (const member of crew.members) {
+        const previous = member.obj;
+        const next = cloneAnimalTemplate('whiteeye', asset);
+        if (!next) continue;
+        next.rotation.order = previous.rotation.order;
+        next.position.copy(previous.position);
+        next.rotation.copy(previous.rotation);
+        next.scale.copy(previous.scale);
+        next.visible = previous.visible;
+        previous.parent?.remove(previous);
+        this.root.add(next);
+        member.obj = next;
+        member.rig = rigOf(next);
+        member.scale = this.scaleFor(crew.def) * (member.jit ?? 1);
+        next.scale.setScalar(member.scale);
+      }
+    }
+    if (this.brood && this.broodId === 'whiteeye') {
+      const previous = this.brood;
+      const next = cloneAnimalTemplate('whiteeye', asset);
+      if (next) {
+        next.name = 'broodBird';
+        next.position.copy(previous.position);
+        next.rotation.order = previous.rotation.order;
+        next.rotation.copy(previous.rotation);
+        next.scale.copy(previous.scale);
+        next.visible = previous.visible;
+        previous.parent?.remove(previous);
+        this.root.add(next);
+        this.brood = next;
+        foldWings(next, 1);
+      }
+    }
   }
 
   /** Camera info for the motion hints (fade with on-screen size). */
@@ -1839,7 +1951,7 @@ export class Animals3D {
     if (!id || id === 'magpierobin') return;
     const src = template(id) ?? template('sparrow');
     if (!src) return;
-    const g = src.clone();
+    const g = cloneAnimalTemplate(id, src) ?? src.clone();
     g.name = 'broodBird';
     foldWings(g, 1);
     g.traverse((o) => {
@@ -2221,7 +2333,9 @@ export class Animals3D {
     crew.leaderTarget.copy(this.groundTarget(def));
     for (let i = 0; i < n; i++) {
       // Nest: the first member is the nest with a robin in it, the others its mate(s) on the rim.
-      const obj = def.motion === 'nest' ? (i === 0 ? this.nestWithRobin(t) : this.mateRobin(t, i)) : t.clone();
+      const obj = def.motion === 'nest'
+        ? (i === 0 ? this.nestWithRobin(t) : this.mateRobin(t, i))
+        : (cloneAnimalTemplate(def.id, t) ?? t.clone());
       obj.rotation.order = 'YZX';
       const member: Member = {
         obj,
@@ -3903,8 +4017,11 @@ export class Animals3D {
       m.flapK += (want - m.flapK) * Math.min(1, dt * 5);
       m.wingPh += dt * rate;
       const amp = def.motion === 'soar' ? 0.45 : 0.85;
-      const f = Math.sin(m.wingPh) * amp * m.flapK;
-      const f2 = Math.sin(m.wingPh - 0.8) * amp * 0.8 * m.flapK;
+      const whiteeyePulse = 0.5 + 0.5 * Math.sin(m.wingPh);
+      const f = r.kind === 'whiteeye' ? whiteeyePulse * amp * m.flapK : Math.sin(m.wingPh) * amp * m.flapK;
+      const f2 = r.kind === 'whiteeye'
+        ? whiteeyePulse * amp * (5 / 17) * m.flapK
+        : Math.sin(m.wingPh - 0.8) * amp * 0.8 * m.flapK;
       poseWings(r, m.spread, f, f2, (1 - m.flapK) * 0.12);
       if (perched) {
         // Perched: head glances, the odd preen and wing stretch, tail flicks.
@@ -3912,7 +4029,7 @@ export class Animals3D {
         if (r.head) r.head.rotation.set(0, preen ? 1.9 : m.look, preen ? -0.5 : Math.sin(ph * 2.3) > 0.97 ? -0.3 : 0);
         if (Math.sin(ph * 0.45) > 0.96) {
           const ff = Math.sin(ph * 30) * 0.6;
-          poseWings(r, 0.45, ff, ff, 0);
+          poseWings(r, 0.45, r.kind === 'whiteeye' ? Math.abs(ff) : ff, r.kind === 'whiteeye' ? Math.abs(ff) * (5 / 17) : ff, 0);
         }
         if (r.tails[0]) r.tails[0].rotation.z = (r.tailRest[0] ?? 0) + Math.max(0, Math.sin(ph * 3)) * (Math.sin(ph * 0.7) > 0.5 ? 0.25 : 0.03);
       } else {
