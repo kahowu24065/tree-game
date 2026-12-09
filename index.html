@@ -1,15 +1,85 @@
 <!doctype html>
-<html lang="zh-Hant">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>世界之樹 World Tree — moved</title>
-<link rel="canonical" href="https://sekai-tree.pages.dev/" />
-<meta name="robots" content="noindex" />
-<meta http-equiv="refresh" content="0; url=https://sekai-tree.pages.dev/" />
-<script>location.replace('https://sekai-tree.pages.dev/' + location.search + location.hash);</script>
-</head>
-<body style="font:16px/1.6 system-ui,sans-serif;max-width:560px;margin:40px auto;padding:0 18px;color:#243026">
-<p>世界之樹已搬到新網址 · World Tree has moved to <a href="https://sekai-tree.pages.dev/">https://sekai-tree.pages.dev/</a></p>
-</body>
+<html lang="zh-Hant-HK">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="./favicon.png" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#8fcbf0" />
+    <meta name="description" content="一日一樹：一個跟住真實天氣、每日照顧一棵樹的輕遊戲。" />
+    <title>世界之樹</title>
+    <style>html.preplant .hud,html.preplant #dev-root,html.preplant .ad-banner{opacity:0;pointer-events:none}html.boot-block #scene,html.boot-block .hud,html.preplant #scene,html.preloading #scene{pointer-events:none!important}html.preloading,html.preloading body{background:#bee2f7}#preload{z-index:10000;background:#bee2f7;place-items:center;transition:opacity .45s;display:grid;position:fixed;inset:0}#preload.out{opacity:0;pointer-events:none}@media (prefers-color-scheme:dark){html.plat-android.preloading,html.plat-android.preloading body,html.plat-android #preload{background:#142638}}.pl-stage{--s:min(36vw, 36vh);width:var(--s);height:var(--s);position:relative}html.plat-ios .pl-stage{--s:calc(max(100vw, 100vh) * .1662)}.pl-card{background:#8fd0ef;border-radius:20%;animation:3.4s ease-in-out infinite alternate pl-breathe;position:absolute;inset:0;overflow:hidden}.pl-card img{width:100%;height:100%;display:block;position:absolute;inset:0}.pl-card,.pl-tree,.pl-leaf,.pl-leaf b{will-change:transform}.pl-tree{transform-origin:49.2% 70.2%;animation:3.2s cubic-bezier(.37,0,.63,1) -1.6s infinite alternate pl-sway}.pl-leaf{left:calc(var(--x) * var(--s));top:calc(var(--y) * var(--s));width:calc(var(--s) * .09);height:calc(var(--s) * .065);opacity:0;animation:pl-drift var(--t,4.6s) linear var(--d) infinite;position:absolute}.pl-leaf b{clip-path:polygon(0 52%,38% 0,100% 42%,60% 100%);background:linear-gradient(135deg,#a6dc55 0 50%,#5fa83b 50% 100%);width:100%;height:100%;animation:1.3s ease-in-out infinite alternate pl-flutter;display:block}.pl-leaf:nth-child(odd) b{background:linear-gradient(135deg,#7cc444 0 50%,#3f8f34 50% 100%);animation-duration:1.05s}@keyframes pl-sway{0%{transform:rotate(-1.6deg)}to{transform:rotate(1.6deg)}}@keyframes pl-breathe{0%{transform:scale(1)}to{transform:scale(1.018)}}@keyframes pl-flutter{0%{transform:rotate(-28deg)scaleX(1)}to{transform:rotate(36deg)scaleX(.55)}}@keyframes pl-drift{0%{opacity:0;transform:translate(0)}12%{opacity:1}80%{opacity:1}to{opacity:0;transform:translate(calc(var(--dx) * var(--s)), calc(var(--dy) * var(--s)))}}@media (prefers-reduced-motion:reduce){.pl-card,.pl-tree,.pl-leaf,.pl-leaf b{animation:none}}</style>
+    <script>
+      try {
+        var root = document.documentElement;
+        root.classList.add('preplant', 'preloading', 'boot-block');
+        var cap = window.Capacitor;
+        var plat = cap && cap.getPlatform ? cap.getPlatform() : 'web';
+        root.classList.add('plat-' + plat);
+      } catch (e) {}
+    </script>
+    <script type="module" crossorigin src="./assets/index-CR6-xs9u.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/preload-helper-uBIymjUX.js">
+  </head>
+  <body>
+    <div id="preload" aria-hidden="true">
+      <div class="pl-stage">
+        <div class="pl-card">
+          <img src="./preload/bg.webp" alt="" decoding="sync" />
+          <img class="pl-tree" src="./preload/tree.webp" alt="" decoding="sync" />
+        </div>
+        <i class="pl-leaf" style="--x: 0.58; --y: 0.2; --dx: 0.75; --dy: 0.95; --d: 0.2s"><b></b></i>
+        <i class="pl-leaf" style="--x: 0.33; --y: 0.36; --dx: -0.7; --dy: 0.85; --d: 1.3s; --t: 5.2s"><b></b></i>
+        <i class="pl-leaf" style="--x: 0.66; --y: 0.4; --dx: 0.55; --dy: 0.7; --d: 2.4s"><b></b></i>
+        <i class="pl-leaf" style="--x: 0.45; --y: 0.12; --dx: -0.45; --dy: 1.05; --d: 3.1s; --t: 5.6s"><b></b></i>
+        <i class="pl-leaf" style="--x: 0.6; --y: 0.52; --dx: 0.9; --dy: 0.5; --d: 0.9s; --t: 4.2s"><b></b></i>
+      </div>
+    </div>
+    <canvas id="scene" aria-label="今日的樹同天空"></canvas>
+    <div id="app" class="hud">
+      <div class="left-col">
+        <div class="glass weather-card" id="weather-card"></div>
+        <div class="glass hatch-card" id="hatch-card" hidden role="button" tabindex="0" data-action="hatch-card">孵蛋時間：<b>06:00:00</b></div>
+        <div id="note-slot" class="note-slot"></div>
+        <aside id="coach" class="glass coach" hidden></aside>
+      </div>
+      <section class="glass status-card" id="status-card" aria-label="樹木狀態"></section>
+      <button type="button" class="rail" id="rail" data-open="milestones" aria-label="高度進度同里程"></button>
+      <button type="button" class="glass pill view-reset" id="view-reset" data-action="reset-view" hidden aria-label="返回全景"></button>
+      <p class="zoom-hint" id="zoom-hint" hidden>雙指縮放／滾輪放大・撳動物跟拍</p>
+      <div class="sheet-backdrop" id="sheet-backdrop" data-action="close-sheet"></div>
+      <section class="sheet glass" id="sheet" data-state="closed" aria-label="成長日誌">
+        <div class="sheet-handle" id="sheet-handle" role="button" tabindex="0" aria-expanded="false" aria-controls="sheet-body">
+          <span class="grab"></span>
+          <span class="sheet-title" id="sheet-title">成長日誌</span>
+        </div>
+        <button type="button" class="sheet-share" id="sheet-share" data-action="share-card" aria-label="記錄樹卡"><span class="sheet-share-ic" aria-hidden="true"></span><span class="sheet-share-lab">記錄樹卡</span></button>
+        <button type="button" class="round sheet-gear" id="gear" data-action="settings" aria-label="設定"></button>
+        <div class="sheet-body" id="sheet-body"></div>
+      </section>
+      <div class="isle-bar glass" id="isle-bar" role="slider" tabindex="0" aria-label="島嶼"></div>
+      <nav class="dock" id="dock" aria-label="主要動作"></nav>
+    </div>
+    <div class="drawer-backdrop" id="drawer-backdrop" data-action="close-drawer" hidden></div>
+    <section class="drawer glass" id="drawer" aria-label="樹木狀態：照顧、圖鑑、里程碑、成就" hidden>
+      <div class="drawer-head">
+        <span class="grab"></span>
+        <button type="button" class="round small" data-action="close-drawer" aria-label="關閉" id="drawer-close"></button>
+      </div>
+      <div class="panel" id="panel"></div>
+    </section>
+    <div class="drawer-backdrop" id="wx-backdrop" data-action="close-weather" hidden></div>
+    <section class="drawer glass wx-page" id="wx-page" role="dialog" aria-label="天氣概況" hidden>
+      <div class="drawer-head">
+        <span class="grab"></span>
+        <button type="button" class="round small" data-action="close-weather" aria-label="關閉" id="wx-close"></button>
+      </div>
+      <div class="panel" id="wx-panel"></div>
+    </section>
+    <aside id="ad-banner" class="ad-banner" aria-label="廣告"><div class="ad-slot">廣告</div></aside>
+    <div id="share-flash" class="share-flash" aria-hidden="true"></div>
+    <div id="modal" class="modal" hidden></div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <div id="dev-root" hidden></div>
+  </body>
 </html>
