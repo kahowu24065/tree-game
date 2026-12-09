@@ -254,16 +254,18 @@ function birdFig(look: Look): THREE.Group {
   const k = new Kit();
   const build = birdBuildOf(look);
   const prop = BIRD_PROP[build];
+  const whiteeye = has(look, 'whiteeye');
   const long = has(look, 'longLegs');
   const legs = long ? 0.6 : 0.14;
   const by = legs + (build === 'pointed' ? 0.16 : 0.2);
   const tilt = long ? 0.05 : build === 'pointed' ? 0.08 : 0.22;
-  const legC = long ? '#2a2a2a' : '#7a5b3a';
+  const legC = long ? '#2a2a2a' : whiteeye ? '#716d63' : '#7a5b3a';
   k.part('body');
   // Teardrop body: rounded breast tapering into the rump. The preset changes the silhouette at overview distance.
   k.add('body', E(prop.bx, prop.bry, prop.bz), body, [0.04, by, 0], [0, 0, tilt]);
   k.add('body', new THREE.ConeGeometry(prop.rumpR, prop.rumpL, 8), body, [-0.18 - prop.bx * 0.35, by + 0.05 + tilt * 0.25, 0], [0, 0, Math.PI / 2 + tilt]);
   k.add('body', E(prop.belX, prop.belY, prop.belZ), belly, [0.08, by - prop.bry * 0.32, 0], [0, 0, tilt]);
+  if (whiteeye) k.add('body', E(0.105, 0.045, 0.13, 0), '#d7cf70', [-prop.bx * 0.82, by - prop.bry * 0.42, 0], [0, 0, tilt]);
   // Legs (separate so waders can step): thigh feathers, thin tarsus, three toes forward and one back.
   for (const [name, s] of [['legL', 1], ['legR', -1]] as const) {
     k.part(name, [0.02, legs + 0.02, s * 0.07], 'solid');
@@ -311,7 +313,10 @@ function birdFig(look: Look): THREE.Group {
   for (const s of [-1, 1]) {
     const ex = hx + headR * 0.48;
     const ez = s * headR * 0.78;
-    if (has(look, 'eyering')) k.add('head', E(eyeR * 1.55, eyeR * 1.55, 0.02, 0), '#ffffff', [ex - 0.01, hy + headR * 0.22, ez]);
+    if (whiteeye) {
+      const ring = new THREE.TorusGeometry(eyeR * 1.55, eyeR * 0.28, 5, 12);
+      k.add('head', ring, '#ffffff', [ex, hy + headR * 0.22, ez + s * 0.008]);
+    } else if (has(look, 'eyering')) k.add('head', E(eyeR * 1.55, eyeR * 1.55, 0.02, 0), '#ffffff', [ex - 0.01, hy + headR * 0.22, ez]);
     if (has(look, 'mask')) k.add('head', E(headR * 0.55, eyeR * 1.3, 0.02, 0), '#1a1a1a', [ex - 0.02, hy + headR * 0.15, ez]);
     k.add('head', new THREE.IcosahedronGeometry(eyeR, 0), has(look, 'redEye') ? '#c8302a' : '#111111', [ex, hy + headR * 0.22, ez]);
     k.add('head', new THREE.IcosahedronGeometry(Math.max(0.006, eyeR * 0.33), 0), '#ffffff', [ex + eyeR * 0.7, hy + headR * 0.32, ez + s * eyeR * 0.45]);
