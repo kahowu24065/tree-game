@@ -1024,6 +1024,9 @@ interface Rig {
   wingRRest?: THREE.Quaternion;
   wingL2Rest?: THREE.Quaternion;
   wingR2Rest?: THREE.Quaternion;
+  whiteeyeFrame?: THREE.Object3D;
+  wingLSide?: number;
+  wingRSide?: number;
   glow?: THREE.Object3D;
   legLen: number;
   neckAng: number;
@@ -1050,6 +1053,13 @@ function rigOf(obj: THREE.Object3D): Rig {
   const wingR = get(whiteeye ? 'bone_23' : 'wingR');
   const wingL2 = get(whiteeye ? 'bone_14' : 'wingL2');
   const wingR2 = get(whiteeye ? 'bone_24' : 'wingR2');
+  const whiteeyeFrame = whiteeye ? get('whiteeyeForwardAxis') : undefined;
+  if (whiteeye) obj.updateMatrixWorld(true);
+  const sideInModel = (bone: THREE.Object3D | undefined, fallback: number): number => {
+    if (!bone || !whiteeyeFrame) return fallback;
+    const p = whiteeyeFrame.worldToLocal(bone.getWorldPosition(new THREE.Vector3()));
+    return Math.sign(p.x) || fallback;
+  };
   return {
     kind: rigType,
     torso,
@@ -1067,6 +1077,9 @@ function rigOf(obj: THREE.Object3D): Rig {
     wingRRest: whiteeye ? wingR?.quaternion.clone() : undefined,
     wingL2Rest: whiteeye ? wingL2?.quaternion.clone() : undefined,
     wingR2Rest: whiteeye ? wingR2?.quaternion.clone() : undefined,
+    whiteeyeFrame,
+    wingLSide: sideInModel(wingL, 1),
+    wingRSide: sideInModel(wingR, -1),
     glow: get('glow'),
     legLen: ud.legLen ?? 0.3,
     neckAng: ud.neckAng ?? 0.5,
@@ -1135,7 +1148,14 @@ function poseBody(r: Rig, p: BodyPose): void {
 }
 
 const WHITE_EYE_LOCAL_X = new THREE.Vector3(1, 0, 0);
+const WHITE_EYE_LOCAL_UP = new THREE.Vector3(0, 1, 0);
+const WHITE_EYE_FOLD_RAD = 0.95;
 const WHITE_EYE_FLAP_Q = new THREE.Quaternion();
+const WHITE_EYE_FRAME_Q = new THREE.Quaternion();
+const WHITE_EYE_PARENT_Q = new THREE.Quaternion();
+const WHITE_EYE_WORLD_FOLD_Q = new THREE.Quaternion();
+const WHITE_EYE_LOCAL_FOLD_Q = new THREE.Quaternion();
+const WHITE_EYE_FOLD_AXIS = new THREE.Vector3();
 
 /** Bird wings: `spread` 0 folded … 1 open; `f`/`f2` flap angles of inner/outer segments. */
 function poseWings(r: Rig, spread: number, f: number, f2: number, dihedral: number): void {
@@ -1145,10 +1165,27 @@ function poseWings(r: Rig, spread: number, f: number, f2: number, dihedral: numb
       WHITE_EYE_FLAP_Q.setFromAxisAngle(WHITE_EYE_LOCAL_X, angle);
       bone.quaternion.copy(rest).multiply(WHITE_EYE_FLAP_Q);
     };
+    const applyRoot = (bone: THREE.Object3D | undefined, rest: THREE.Quaternion | undefined, side: number, angle: number, fold: number) => {
+      if (!bone || !rest) return;
+      WHITE_EYE_LOCAL_FOLD_Q.identity();
+      if (fold > 0 && r.whiteeyeFrame && bone.parent) {
+        r.whiteeyeFrame.updateWorldMatrix(true, false);
+        bone.parent.updateWorldMatrix(true, false);
+        r.whiteeyeFrame.getWorldQuaternion(WHITE_EYE_FRAME_Q);
+        WHITE_EYE_FOLD_AXIS.copy(WHITE_EYE_LOCAL_UP).applyQuaternion(WHITE_EYE_FRAME_Q).normalize();
+        WHITE_EYE_WORLD_FOLD_Q.setFromAxisAngle(WHITE_EYE_FOLD_AXIS, -side * WHITE_EYE_FOLD_RAD * fold);
+        bone.parent.getWorldQuaternion(WHITE_EYE_PARENT_Q);
+        WHITE_EYE_LOCAL_FOLD_Q.copy(WHITE_EYE_PARENT_Q).invert()
+          .multiply(WHITE_EYE_WORLD_FOLD_Q).multiply(WHITE_EYE_PARENT_Q);
+      }
+      WHITE_EYE_FLAP_Q.setFromAxisAngle(WHITE_EYE_LOCAL_X, angle);
+      bone.quaternion.copy(WHITE_EYE_LOCAL_FOLD_Q).multiply(rest).multiply(WHITE_EYE_FLAP_Q);
+    };
+    const fold = 1 - clamp(spread, 0, 1);
     const innerAngle = clamp(f, 0, 0.85) * spread;
     const outerAngle = clamp(f2, 0, 0.25) * spread;
-    applyLocalX(r.wingL, r.wingLRest, innerAngle);
-    applyLocalX(r.wingR, r.wingRRest, innerAngle);
+    applyRoot(r.wingL, r.wingLRest, r.wingLSide ?? 1, innerAngle, fold);
+    applyRoot(r.wingR, r.wingRRest, r.wingRSide ?? -1, innerAngle, fold);
     applyLocalX(r.wingL2, r.wingL2Rest, outerAngle);
     applyLocalX(r.wingR2, r.wingR2Rest, outerAngle);
     return;
@@ -4022,14 +4059,24 @@ export class Animals3D {
       const f2 = r.kind === 'whiteeye'
         ? whiteeyePulse * amp * (5 / 17) * m.flapK
         : Math.sin(m.wingPh - 0.8) * amp * 0.8 * m.flapK;
-      poseWings(r, m.spread, f, f2, (1 - m.flapK) * 0.12);
+      let wingSpread = m.spread;
+      let wingF = f;
+      let wingF2 = f2;
+      if (perched && r.kind === 'whiteeye') {
+        const t = clamp((Math.sin(ph * 0.45) - 0.96) / 0.04, 0, 1);
+        const ruffle = t * t * (3 - 2 * t);
+        wingSpread = Math.max(m.spread, ruffle * 0.22);
+        wingF = ruffle * Math.abs(Math.sin(ph * 30)) * 0.18;
+        wingF2 = wingF * (5 / 17);
+      }
+      poseWings(r, wingSpread, wingF, wingF2, (1 - m.flapK) * 0.12);
       if (perched) {
         // Perched: head glances, the odd preen and wing stretch, tail flicks.
         const preen = Math.sin(ph * 0.3 + i) > 0.9;
         if (r.head) r.head.rotation.set(0, preen ? 1.9 : m.look, preen ? -0.5 : Math.sin(ph * 2.3) > 0.97 ? -0.3 : 0);
-        if (Math.sin(ph * 0.45) > 0.96) {
+        if (r.kind !== 'whiteeye' && Math.sin(ph * 0.45) > 0.96) {
           const ff = Math.sin(ph * 30) * 0.6;
-          poseWings(r, 0.45, r.kind === 'whiteeye' ? Math.abs(ff) : ff, r.kind === 'whiteeye' ? Math.abs(ff) * (5 / 17) : ff, 0);
+          poseWings(r, 0.45, ff, ff, 0);
         }
         if (r.tails[0]) r.tails[0].rotation.z = (r.tailRest[0] ?? 0) + Math.max(0, Math.sin(ph * 3)) * (Math.sin(ph * 0.7) > 0.5 ? 0.25 : 0.03);
       } else {
