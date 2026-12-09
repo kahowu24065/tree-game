@@ -1024,6 +1024,8 @@ interface Rig {
   wingRRest?: THREE.Quaternion;
   wingL2Rest?: THREE.Quaternion;
   wingR2Rest?: THREE.Quaternion;
+  whiteeyeWingLChain?: { bone: THREE.Object3D; rest: THREE.Quaternion }[];
+  whiteeyeWingRChain?: { bone: THREE.Object3D; rest: THREE.Quaternion }[];
   whiteeyeFrame?: THREE.Object3D;
   wingLSide?: number;
   wingRSide?: number;
@@ -1033,7 +1035,7 @@ interface Rig {
 }
 
 function rigOf(obj: THREE.Object3D): Rig {
-  const get = (n: string) => obj.getObjectByName(n) ?? undefined;
+  const get = (n: string) => obj.getObjectByName(n) ?? (n.includes('::') ? obj.getObjectByName(n.replace(/::/g, '')) : undefined);
   const legs: Rig['legs'] = [];
   for (const n of ['legFL', 'legFR', 'legBL', 'legBR', 'legL', 'legR']) {
     const up = get(n);
@@ -1049,12 +1051,23 @@ function rigOf(obj: THREE.Object3D): Rig {
   const ud = obj.userData as { rig?: string; legLen?: number; neckAng?: number };
   const rigType = ud.rig ?? 'basic';
   const whiteeye = rigType === 'whiteeye';
-  const wingL = get(whiteeye ? 'bone_13' : 'wingL');
-  const wingR = get(whiteeye ? 'bone_23' : 'wingR');
-  const wingL2 = get(whiteeye ? 'bone_14' : 'wingL2');
-  const wingR2 = get(whiteeye ? 'bone_24' : 'wingR2');
+  const detailedWhiteeye = whiteeye && Boolean(get('bone_26') && get('bone_19') && get('tripo::0_Left_Limb_0'));
+  const wingL = get(whiteeye ? (detailedWhiteeye ? 'bone_14' : 'bone_13') : 'wingL');
+  const wingR = get(whiteeye ? (detailedWhiteeye ? 'bone_21' : 'bone_23') : 'wingR');
+  const wingL2 = get(whiteeye ? (detailedWhiteeye ? 'bone_15' : 'bone_14') : 'wingL2');
+  const wingR2 = get(whiteeye ? (detailedWhiteeye ? 'bone_22' : 'bone_24') : 'wingR2');
   const whiteeyeFrame = whiteeye ? get('whiteeyeForwardAxis') : undefined;
   if (whiteeye) obj.updateMatrixWorld(true);
+  const captureWingChain = (names: string[]) => names.flatMap((name) => {
+    const bone = get(name);
+    return bone ? [{ bone, rest: bone.quaternion.clone() }] : [];
+  });
+  const whiteeyeWingLChain = detailedWhiteeye
+    ? captureWingChain(['bone_14', 'bone_15', 'tripo::0_Left_Limb_0', 'bone_17', 'bone_18', 'bone_19'])
+    : undefined;
+  const whiteeyeWingRChain = detailedWhiteeye
+    ? captureWingChain(['bone_21', 'bone_22', 'bone_23', 'bone_24', 'bone_25', 'bone_26'])
+    : undefined;
   const sideInModel = (bone: THREE.Object3D | undefined, fallback: number): number => {
     if (!bone || !whiteeyeFrame) return fallback;
     const p = whiteeyeFrame.worldToLocal(bone.getWorldPosition(new THREE.Vector3()));
@@ -1077,6 +1090,8 @@ function rigOf(obj: THREE.Object3D): Rig {
     wingRRest: whiteeye ? wingR?.quaternion.clone() : undefined,
     wingL2Rest: whiteeye ? wingL2?.quaternion.clone() : undefined,
     wingR2Rest: whiteeye ? wingR2?.quaternion.clone() : undefined,
+    whiteeyeWingLChain,
+    whiteeyeWingRChain,
     whiteeyeFrame,
     wingLSide: sideInModel(wingL, 1),
     wingRSide: sideInModel(wingR, -1),
@@ -1148,8 +1163,13 @@ function poseBody(r: Rig, p: BodyPose): void {
 }
 
 const WHITE_EYE_LOCAL_X = new THREE.Vector3(1, 0, 0);
+const WHITE_EYE_LOCAL_Z = new THREE.Vector3(0, 0, 1);
 const WHITE_EYE_LOCAL_UP = new THREE.Vector3(0, 1, 0);
 const WHITE_EYE_FOLD_RAD = 0.95;
+const WHITE_EYE_CHAIN_FOLD_RAD = 0.4;
+const WHITE_EYE_CHAIN_FLAP_SCALE = 0.26;
+// Normal-flight estimate from the white-eye case study; not a direct measurement.
+const WHITE_EYE_FLAP_HZ = 17;
 const WHITE_EYE_FLAP_Q = new THREE.Quaternion();
 const WHITE_EYE_FRAME_Q = new THREE.Quaternion();
 const WHITE_EYE_PARENT_Q = new THREE.Quaternion();
@@ -1160,6 +1180,23 @@ const WHITE_EYE_FOLD_AXIS = new THREE.Vector3();
 /** Bird wings: `spread` 0 folded … 1 open; `f`/`f2` flap angles of inner/outer segments. */
 function poseWings(r: Rig, spread: number, f: number, f2: number, dihedral: number): void {
   if (r.kind === 'whiteeye') {
+    if (r.whiteeyeWingLChain?.length && r.whiteeyeWingRChain?.length) {
+      const open = clamp(spread, 0, 1);
+      const fold = 1 - open;
+      const flap = clamp(f, -0.85, 0.85) * open * WHITE_EYE_CHAIN_FLAP_SCALE;
+      const outer = clamp(f2, -0.25, 0.25) * open * 0.1;
+      const applyChain = (chain: NonNullable<Rig['whiteeyeWingLChain']>, side: number) => {
+        chain.forEach(({ bone, rest }, i) => {
+          const profile = 1 - i / chain.length;
+          WHITE_EYE_LOCAL_FOLD_Q.setFromAxisAngle(WHITE_EYE_LOCAL_Z, side * WHITE_EYE_CHAIN_FOLD_RAD * fold * profile);
+          WHITE_EYE_FLAP_Q.setFromAxisAngle(WHITE_EYE_LOCAL_X, flap * profile + outer * (1 - profile));
+          bone.quaternion.copy(rest).multiply(WHITE_EYE_LOCAL_FOLD_Q).multiply(WHITE_EYE_FLAP_Q);
+        });
+      };
+      applyChain(r.whiteeyeWingLChain, r.wingLSide ?? 1);
+      applyChain(r.whiteeyeWingRChain, r.wingRSide ?? -1);
+      return;
+    }
     const applyLocalX = (bone: THREE.Object3D | undefined, rest: THREE.Quaternion | undefined, angle: number) => {
       if (!bone || !rest) return;
       WHITE_EYE_FLAP_Q.setFromAxisAngle(WHITE_EYE_LOCAL_X, angle);
@@ -4051,13 +4088,14 @@ export class Animals3D {
           rate = 20;
         } else want = Math.sin(ph * 0.9 + i * 1.3) > -0.35 ? 1 : 0;
       }
+      if (r.kind === 'whiteeye') rate = WHITE_EYE_FLAP_HZ * Math.PI * 2;
       m.flapK += (want - m.flapK) * Math.min(1, dt * 5);
       m.wingPh += dt * rate;
       const amp = def.motion === 'soar' ? 0.45 : 0.85;
-      const whiteeyePulse = 0.5 + 0.5 * Math.sin(m.wingPh);
-      const f = r.kind === 'whiteeye' ? whiteeyePulse * amp * m.flapK : Math.sin(m.wingPh) * amp * m.flapK;
+      const whiteeyePulse = Math.sin(m.wingPh);
+      const f = whiteeyePulse * amp * m.flapK;
       const f2 = r.kind === 'whiteeye'
-        ? whiteeyePulse * amp * (5 / 17) * m.flapK
+        ? Math.sin(m.wingPh - 0.8) * amp * (5 / 17) * m.flapK
         : Math.sin(m.wingPh - 0.8) * amp * 0.8 * m.flapK;
       let wingSpread = m.spread;
       let wingF = f;
